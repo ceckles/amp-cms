@@ -62,7 +62,13 @@ const siteDir = (name) => join(SITES_DIR, name.replace(/[^a-z0-9_-]/gi, ''));
 const pageDir = (name, slug) => join(siteDir(name), 'pages', String(slug).replace(/[^a-z0-9_-]/gi, ''));
 const versionsDir = (name) => join(siteDir(name), 'versions');
 function withBase(html) { return html.replace('<head>', '<head><base href="/">'); }
-function forLivePreview(html, siteName) { return html.replace('<base href="/">', `<base href="/live/${siteName}/">`); }
+// Root-absolute hrefs (e.g. /blog) ignore <base>, so live preview rewrites them on click.
+function forLivePreview(html, siteName) {
+  const prefix = `/live/${siteName}`;
+  html = html.replace('<base href="/">', `<base href="${prefix}/">`);
+  const script = `<script>(function(){var P=${JSON.stringify(prefix)};document.addEventListener('click',function(e){var a=e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href');if(!h||h[0]!=='/'||h.startsWith('//'))return;if(h.startsWith('/live/')||h.startsWith('/api/')||h.startsWith('/admin')||h.startsWith('/editor')||h.startsWith('/s/'))return;e.preventDefault();location.href=P+h;},true);})();</script>`;
+  return html.includes('</body>') ? html.replace('</body>', script + '</body>') : html + script;
+}
 
 /* ───── load / migrate ───── */
 function readPage(name, slug) {
