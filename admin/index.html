@@ -55,6 +55,11 @@
     <div class="keybox">owner key <input id="key" placeholder="owner-dev"></div>
   </header>
   <div class="wrap">
+    <!-- Database -->
+    <div class="card">
+      <h2>🍃 Database <span class="stat" id="dbStatus">…</span></h2>
+      <p class="sub" id="dbSub">Sites, versions, and settings persist here. Set <span class="mono">MONGODB_URI</span> in your host env (required on Vercel).</p>
+    </div>
     <!-- AI key -->
     <div class="card">
       <h2>🤖 AI editing <span class="stat" id="aiStatus">…</span></h2>
@@ -173,6 +178,12 @@ async function exportSite(name){
 function copy(btn){const i=btn.parentElement.querySelector('input');i.select();document.execCommand('copy');btn.textContent='Copied!';setTimeout(()=>btn.textContent='Copy',1200);}
 async function loadAi(){
   const r=await (await fetch('/api/admin/config',{headers:{'x-edit-key':keyEl.value}})).json();if(r.error)return;
+  const db=r.db||{};
+  const dbEl=$('#dbStatus'),dbSub=$('#dbSub');
+  if(db.ok&&db.mode==='mongodb'){dbEl.textContent='● connected · '+db.db+(db.docs!=null?' · '+db.docs+' docs':'');dbEl.className='stat ok';}
+  else if(db.ok&&db.mode==='filesystem'){dbEl.textContent='● local filesystem (dev)';dbEl.className='stat ok';}
+  else{dbEl.textContent='● not connected';dbEl.className='stat';}
+  if(db.error)dbSub.textContent=db.error;
   $('#aiStatus').textContent=r.hasKey?('● connected · '+r.provider):'not connected — chat uses local matcher';$('#aiStatus').className='stat'+(r.hasKey?' ok':'');
   selProv(r.provider&&r.provider!=='local'?r.provider:'anthropic');if(r.model)$('#aiModel').value=r.model;
   $('#vcStatus').textContent=r.hasVercel?('● connected · '+(r.vercelAccount||'')):'not connected — publishes stay on the local preview';$('#vcStatus').className='stat'+(r.hasVercel?' ok':'');

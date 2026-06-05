@@ -4,7 +4,7 @@
   "type": "module",
   "description": "AI-native CMS — clients edit their site by chatting; the AI never writes HTML, only safe ops against a locked content model.",
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.mjs"
+    "start": "node server.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.40.0",

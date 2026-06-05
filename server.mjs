@@ -12,10 +12,11 @@
  * Edits → Guardian → per-page draft → Publish → version (all pages) → static
  * release (atomic pointer). render/guardian/agent/structure are page-agnostic.
  */
+import './lib/load-env.mjs';
 import express from 'express';
 import { load } from 'cheerio';
 import { readFileSync, writeFileSync as _wfs, mkdirSync, readdirSync, existsSync, rmSync as _rm } from 'node:fs';
-import { store, initStore, hydrateToFs } from './lib/store.mjs';
+import { store, initStore, hydrateToFs, dbStatus } from './lib/store.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { render } from './lib/render.mjs';
@@ -798,9 +799,9 @@ app.get('/u/:name/:file', (req, res) => {
 });
 
 // AI settings — paste an API key in the console; never returns the raw key.
-app.get('/api/admin/config', requireOwner, (_req, res) => {
+app.get('/api/admin/config', requireOwner, async (_req, res) => {
   const c = getConfig(); const creds = aiCreds();
-  res.json({ hasKey: !!creds.key, provider: creds.provider, model: c.model || creds.model, hasVercel: !!c.vercelToken, vercelAccount: c.vercelAccount || null, vercelTeam: c.vercelTeam || null });
+  res.json({ hasKey: !!creds.key, provider: creds.provider, model: c.model || creds.model, hasVercel: !!c.vercelToken, vercelAccount: c.vercelAccount || null, vercelTeam: c.vercelTeam || null, db: await dbStatus() });
 });
 app.post('/api/admin/config', requireOwner, async (req, res) => {
   const patch = {};
