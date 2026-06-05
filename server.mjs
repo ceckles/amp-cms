@@ -187,6 +187,16 @@ function deleteSite(name) {
   return true;
 }
 
+/** Serverless cold starts wipe memory — reload one site from Mongo/disk if needed. */
+async function ensureSite(name) {
+  const n = String(name).replace(/[^a-z0-9_-]/gi, '');
+  if (!n) return null;
+  if (sites[n]) return sites[n];
+  if (store.mode === 'mongodb') await hydrateToFs(DATA_ROOT);
+  if (existsSync(join(siteDir(n), 'site.json'))) return loadSite(n);
+  return null;
+}
+
 /* ───── the page the editor is working against (draft if staged) ───── */
 const pageState = (s, slug) => s.draft[slug] || s.pages[slug];
 const hasDraft = (s) => Object.keys(s.draft).length > 0;
@@ -834,8 +844,10 @@ app.post('/api/admin/config', requireOwner, async (req, res) => {
 
 // Link a site to a Vercel project + deploy on demand.
 app.post('/api/admin/site-vercel', requireOwner, async (req, res) => {
-  const s = sites[String(req.body?.site || '').replace(/[^a-z0-9_-]/gi, '')]; if (!s) return res.status(404).json({ error: 'Unknown site.' });
-  const name = String(req.body.site).replace(/[^a-z0-9_-]/gi, '');
+  const name = String(req.body?.site || '').replace(/[^a-z0-9_-]/gi, '');
+  if (!name) return res.status(400).json({ error: 'Site name required.' });
+  const s = await ensureSite(name);
+  if (!s) return res.status(404).json({ error: 'Unknown site.' });
   s.vercel = { ...(s.vercel || {}), project: String(req.body?.project || '').trim() };
   writeCfg(name);
   if (req.body?.deploy) { const r = await deployVercel(name); return res.json({ ok: true, deploy: r }); }

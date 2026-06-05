@@ -139,7 +139,7 @@ async function load(){
       <div class="handoff" style="margin-top:11px">
         <div class="ht">▲ Vercel project ${s.vercelUrl?`· <a href="${esc(s.vercelUrl)}" target="_blank" style="color:#9bc1ff;text-decoration:none">live ↗</a>`:''}</div>
         <p>The Vercel project this site deploys to whenever it's published.</p>
-        <div class="lkrow"><input id="vc-${esc(s.name)}" value="${esc(s.vercelProject||'')}" placeholder="vercel-project-name"><button class="ghost" onclick="saveVercel('${esc(s.name)}',false)">Save</button><button class="btnp" onclick="saveVercel('${esc(s.name)}',true)">Save &amp; deploy</button></div>
+        <div class="lkrow"><input id="vc-${esc(s.name)}" value="${esc(s.vercelProject||'')}" placeholder="vercel-project-name"><button class="ghost" onclick="saveVercel(this,false)">Save</button><button class="btnp" onclick="saveVercel(this,true)">Save &amp; deploy</button></div>
       </div>
     </div>`).join('');
   scalePreviews();
@@ -204,8 +204,10 @@ $('#vcSave').onclick=async()=>{
   $('#vcSave').textContent='Connect';
   if(r.error){alert(r.error);return;}$('#vcToken').value='';loadAi();
 };
-async function saveVercel(name,deploy){
-  const project=document.querySelector('#vc-'+CSS.escape(name)).value.trim();
+async function saveVercel(btn,deploy){
+  const name=btn.closest('.site')?.dataset.site;
+  if(!name){alert('Site not found.');return;}
+  const project=(document.getElementById('vc-'+name)||{}).value?.trim()||'';
   const r=await (await fetch('/api/admin/site-vercel',{method:'POST',headers:{'Content-Type':'application/json','x-edit-key':keyEl.value},body:JSON.stringify({site:name,project,deploy})})).json();
   if(r.error){alert(r.error);return;}
   if(deploy){ if(r.deploy&&r.deploy.ok)alert('Deployed to Vercel:\n'+r.deploy.url); else if(r.deploy)alert('Deploy failed: '+r.deploy.error); else alert('Saved. Connect Vercel first to deploy.'); load(); }
