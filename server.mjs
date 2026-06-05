@@ -16,7 +16,7 @@ import './lib/load-env.mjs';
 import express from 'express';
 import { load } from 'cheerio';
 import { readFileSync, writeFileSync as _wfs, mkdirSync, readdirSync, existsSync, rmSync as _rm } from 'node:fs';
-import { store, initStore, hydrateToFs, dbStatus } from './lib/store.mjs';
+import { store, initStore, hydrateToFs, syncSiteToStore, dbStatus } from './lib/store.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { render } from './lib/render.mjs';
@@ -160,21 +160,33 @@ function migrate(name) {
 }
 
 function loadSite(name) {
-  const dir = siteDir(name);
-  migrate(name);
-  if (!existsSync(join(dir, 'site.json'))) return null;
-  const cfg = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
-  const pages = {};
-  for (const slug of cfg.order) pages[slug] = readPage(name, slug);
-  sites[name] = {
-    pages, order: cfg.order, home: cfg.home, pagesMeta: cfg.pages, vercel: cfg.vercel || null,
-    draft: {}, versions: [], head: -1,
-    access: existsSync(join(dir, 'access.json')) ? JSON.parse(readFileSync(join(dir, 'access.json'), 'utf8')) : null,
-  };
-  for (const slug of cfg.order) { const df = draftFile(name, slug); if (existsSync(df)) { try { sites[name].draft[slug] = JSON.parse(readFileSync(df, 'utf8')); } catch {} } }
-  loadVersions(name);
-  if (deployer.current(dir) == null && sites[name].head >= 0) buildRelease(name, sites[name].head);
-  return sites[name];
+  try {
+    const dir = siteDir(name);
+    migrate(name);
+    if (!existsSync(join(dir, 'site.json'))) return null;
+    const cfg = JSON.parse(readFileSync(join(dir, 'site.json'), 'utf8'));
+    const pages = {};
+    for (const slug of cfg.order) {
+      if (!existsSync(join(pageDir(name, slug), 'template.html'))) {
+        console.error(`[loadSite] ${name}/${slug} missing page files`);
+        continue;
+      }
+      pages[slug] = readPage(name, slug);
+    }
+    if (!Object.keys(pages).length) return null;
+    sites[name] = {
+      pages, order: cfg.order, home: cfg.home, pagesMeta: cfg.pages, vercel: cfg.vercel || null,
+      draft: {}, versions: [], head: -1,
+      access: existsSync(join(dir, 'access.json')) ? JSON.parse(readFileSync(join(dir, 'access.json'), 'utf8')) : null,
+    };
+    for (const slug of cfg.order) { const df = draftFile(name, slug); if (existsSync(df)) { try { sites[name].draft[slug] = JSON.parse(readFileSync(df, 'utf8')); } catch {} } }
+    loadVersions(name);
+    if (deployer.current(dir) == null && sites[name].head >= 0) buildRelease(name, sites[name].head);
+    return sites[name];
+  } catch (e) {
+    console.error('[loadSite]', name, e.message);
+    return null;
+  }
 }
 
 function deleteSite(name) {
@@ -246,6 +258,7 @@ function saveVersion(name, summary) {
   s.head = seq;
   writeFileSync(join(siteDir(name), 'head.json'), JSON.stringify({ head: seq }));
   buildRelease(name, seq);
+  if (store.mode === 'mongodb') syncSiteToStore(name, DATA_ROOT).catch((e) => console.error('[sync]', name, e.message));
 }
 
 function restoreVersion(name, seq) {
@@ -279,7 +292,9 @@ function auditLog(name, entry) {
     else { const n = await hydrateToFs(DATA_ROOT); console.log(`MongoDB connected (db: ${m.db}) — hydrated ${n} files${IS_SERVERLESS ? ' to /tmp' : ''}.`); }
   }
   await reloadConfig();
-  for (const d of readdirSync(SITES_DIR, { withFileTypes: true })) if (d.isDirectory()) loadSite(d.name);
+  for (const d of readdirSync(SITES_DIR, { withFileTypes: true })) {
+    if (d.isDirectory()) try { loadSite(d.name); } catch (e) { console.error('[boot]', d.name, e.message); }
+  }
 }
 
 /* ───────────────────────────── app ───────────────────────────── */
@@ -500,6 +515,7 @@ app.post('/api/ingest', requireOwner, async (req, res) => {
   sites[name] = { pages: {}, order: ['home'], home: 'home', pagesMeta: { home: { title: req.body?.title || 'Home', path: '/' } }, draft: {}, versions: [], head: -1, access: null };
   writeCfg(name);
   loadSite(name);
+  if (store.mode === 'mongodb') await syncSiteToStore(name, DATA_ROOT);
   res.json({ ok: true, name, pages: 1, fields: Object.keys(schema).length, collections: collections.length });
 });
 
@@ -850,6 +866,7 @@ app.post('/api/admin/site-vercel', requireOwner, async (req, res) => {
   if (!s) return res.status(404).json({ error: 'Unknown site.' });
   s.vercel = { ...(s.vercel || {}), project: String(req.body?.project || '').trim() };
   writeCfg(name);
+  if (store.mode === 'mongodb') await syncSiteToStore(name, DATA_ROOT);
   if (req.body?.deploy) { const r = await deployVercel(name); return res.json({ ok: true, deploy: r }); }
   res.json({ ok: true, project: s.vercel.project });
 });
