@@ -26,7 +26,7 @@ import { autotag } from './lib/autotag.mjs';
 import { applyStructure } from './lib/structure.mjs';
 import { deployer, vercelDeploy, vercelWhoami } from './lib/deploy.mjs';
 import { effectiveSeo, SEO_FIELDS, STYLE_SPEC, sectionList } from './lib/fields.mjs';
-import { getConfig, setConfig, reloadConfig, aiCreds } from './lib/config.mjs';
+import { getConfig, setConfig, reloadConfig, aiCreds, normalizeModel } from './lib/config.mjs';
 import { randomBytes, createHash } from 'node:crypto';
 
 const ADMIN_KEY = process.env.ADMIN_KEY || 'owner-dev';
@@ -857,13 +857,17 @@ app.get('/u/:name/:file', (req, res) => {
 // AI settings — paste an API key in the console; never returns the raw key.
 app.get('/api/admin/config', requireOwner, async (_req, res) => {
   const c = getConfig(); const creds = aiCreds();
-  res.json({ hasKey: !!creds.key, provider: creds.provider, model: c.model || creds.model, hasVercel: !!c.vercelToken, vercelAccount: c.vercelAccount || null, vercelTeam: c.vercelTeam || null, db: await dbStatus() });
+  res.json({ hasKey: !!creds.key, provider: creds.provider, model: creds.model, hasVercel: !!c.vercelToken, vercelAccount: c.vercelAccount || null, vercelTeam: c.vercelTeam || null, db: await dbStatus() });
 });
 app.post('/api/admin/config', requireOwner, async (req, res) => {
   const patch = {};
   if (typeof req.body?.apiKey === 'string' && req.body.apiKey.trim()) patch.apiKey = req.body.apiKey.trim();
   if (req.body?.provider) patch.provider = req.body.provider;
-  if (req.body?.model) patch.model = req.body.model;
+  if (req.body?.model !== undefined) {
+    const p = patch.provider || getConfig().provider || 'anthropic';
+    patch.model = req.body.model ? normalizeModel(p, req.body.model) : '';
+  }
+  if (patch.provider && !patch.model && getConfig().model) patch.model = normalizeModel(patch.provider, getConfig().model);
   if (req.body?.clearKey) patch.apiKey = '';
   if (req.body?.vercelTeam !== undefined) patch.vercelTeam = req.body.vercelTeam || '';
   if (typeof req.body?.vercelToken === 'string' && req.body.vercelToken.trim()) {

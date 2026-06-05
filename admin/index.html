@@ -73,6 +73,7 @@
         <div class="fld"><label>API key</label><input id="aiKey" type="password" placeholder="sk-ant-…  or  sk-or-…"></div>
         <div class="fld" style="flex:0 0 230px"><label>Model</label><input id="aiModel" placeholder="latest Sonnet (default)"></div>
         <button class="btnp" id="aiSave" style="align-self:flex-end">Save key</button>
+        <button class="ghost danger" id="aiDisconnect" style="align-self:flex-end;display:none">Disconnect</button>
       </div>
     </div>
     <!-- Vercel -->
@@ -103,7 +104,7 @@ if(_urlKey)localStorage.setItem('ownerKey',_urlKey);
 keyEl.oninput=()=>localStorage.setItem('ownerKey',keyEl.value);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));const origin=location.origin;
 let provider='anthropic';
-function selProv(p){provider=p;$('#provs').querySelectorAll('.prov').forEach(x=>x.classList.toggle('on',x.dataset.p===p));}
+function selProv(p){provider=p;$('#provs').querySelectorAll('.prov').forEach(x=>x.classList.toggle('on',x.dataset.p===p));$('#aiModel').placeholder=p==='anthropic'?'claude-sonnet-4-6 (default)':'anthropic/claude-sonnet-4 (default)';}
 $('#provs').querySelectorAll('.prov').forEach(el=>el.onclick=()=>selProv(el.dataset.p));
 function goBack(){ try{ window.close(); }catch(e){} setTimeout(function(){ if(!window.closed && history.length>1) history.back(); }, 120); }
 function scalePreviews(){ document.querySelectorAll('.preview').forEach(function(p){ var f=p.querySelector('iframe'); if(f) f.style.transform='scale('+(p.clientWidth/1280)+')'; }); }
@@ -194,6 +195,7 @@ async function loadAi(){
   else{dbEl.textContent='● not connected';dbEl.className='stat';}
   if(db.error)dbSub.textContent=db.error;
   $('#aiStatus').textContent=r.hasKey?('● connected · '+r.provider):'not connected — chat uses local matcher';$('#aiStatus').className='stat'+(r.hasKey?' ok':'');
+  $('#aiDisconnect').style.display=r.hasKey?'':'none';
   selProv(r.provider&&r.provider!=='local'?r.provider:'anthropic');if(r.model)$('#aiModel').value=r.model;
   $('#vcStatus').textContent=r.hasVercel?('● connected · '+(r.vercelAccount||'')):'not connected — publishes stay on the local preview';$('#vcStatus').className='stat'+(r.hasVercel?' ok':'');
   if(r.vercelTeam)$('#vcTeam').value=r.vercelTeam;
@@ -216,6 +218,11 @@ async function saveVercel(btn,deploy){
 $('#aiSave').onclick=async()=>{
   const r=await (await fetch('/api/admin/config',{method:'POST',headers:{'Content-Type':'application/json','x-edit-key':keyEl.value},body:JSON.stringify({provider,model:$('#aiModel').value||undefined,apiKey:$('#aiKey').value||undefined})})).json();
   if(r.error){alert(r.error);return;}$('#aiKey').value='';$('#aiSave').textContent='Saved ✓';setTimeout(()=>$('#aiSave').textContent='Save key',1400);loadAi();
+};
+$('#aiDisconnect').onclick=async()=>{
+  if(!confirm('Disconnect AI editing? The chat will use basic local matching until you connect a key again.'))return;
+  const r=await (await fetch('/api/admin/config',{method:'POST',headers:{'Content-Type':'application/json','x-edit-key':keyEl.value},body:JSON.stringify({clearKey:true})})).json();
+  if(r.error){alert(r.error);return;}$('#aiKey').value='';$('#aiModel').value='';loadAi();
 };
 load();loadAi();
 </script>
