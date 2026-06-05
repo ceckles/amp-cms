@@ -762,7 +762,7 @@ function showResult(r){
 }
 async function send(){const command=input.value.trim();if(!command)return;input.value='';input.style.height='auto';bubble('client',esc(command));
   const scoped=(sel&&sel.id&&sel.text)?`${command} — (the ${(sel.tag||'text').toLowerCase()} that currently says "${sel.text.slice(0,60)}")`:command;
-  const t=bubble('bot','<span class="spin"></span> Planning &amp; checking…');try{const r=await (await fetch('/api/plan?site='+SITE+PQ()+KQ(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:scoped})})).json();t.remove();showResult(r);}catch(e){t.remove();bubble('bot','Error: '+esc(e.message));}}
+  const t=bubble('bot','<span class="spin"></span> Planning &amp; checking…');try{const r=await (await fetch('/api/plan?site='+SITE+PQ()+KQ(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:scoped,focusId:sel?.id||undefined})})).json();t.remove();showResult(r);}catch(e){t.remove();bubble('bot','Error: '+esc(e.message));}}
 $('#send').onclick=send;input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
 input.addEventListener('input',()=>{input.style.height='auto';input.style.height=input.scrollHeight+'px';});
 

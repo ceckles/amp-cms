@@ -551,7 +551,7 @@ app.post('/api/plan', authWrite, async (req, res) => {
   const a = pageState(s, pageOf(req, s));
   const command = String(req.body?.command || '').trim();
   if (!command) return res.status(400).json({ error: 'Empty command.' });
-  const { summary, changeset } = await plan(command, a.content, a.schema);
+  const { summary, changeset } = await plan(command, a.content, a.schema, { focusId: req.body?.focusId });
   const g = validate(changeset, a);
   res.json({ summary, plannerMode: plannerMode(), diff: g.diff, candidate: g.candidate, ok: g.ok, errors: g.errors, warnings: g.warnings });
 });
