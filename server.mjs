@@ -26,20 +26,22 @@ import { autotag } from './lib/autotag.mjs';
 import { applyStructure } from './lib/structure.mjs';
 import { deployer, vercelDeploy, vercelWhoami } from './lib/deploy.mjs';
 import { effectiveSeo, SEO_FIELDS, STYLE_SPEC, sectionList } from './lib/fields.mjs';
-import { getConfig, setConfig, aiCreds } from './lib/config.mjs';
+import { getConfig, setConfig, reloadConfig, aiCreds } from './lib/config.mjs';
 import { randomBytes, createHash } from 'node:crypto';
 
 const ADMIN_KEY = process.env.ADMIN_KEY || 'owner-dev';
 const sha256 = (s) => createHash('sha256').update(String(s)).digest('hex');
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const SITES_DIR = join(ROOT, 'sites');
+const IS_SERVERLESS = !!(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const DATA_ROOT = IS_SERVERLESS ? join('/tmp', 'claude-cms') : ROOT;
+const SITES_DIR = join(DATA_ROOT, 'sites');
 mkdirSync(SITES_DIR, { recursive: true });
 
 /* ── persistence mirror ──
    The filesystem stays the fast local working copy. When MongoDB is connected,
    every write/delete under sites/ is mirrored to the DB in real time, and a fresh
    host hydrates from the DB on boot — so the data lives in Mongo, portable across hosts. */
-const relOf = (p) => { const s = String(p); if (!s.startsWith(ROOT)) return null; return s.slice(ROOT.length).replace(/^[/\\]/, '').replace(/\\/g, '/'); };
+const relOf = (p) => { const s = String(p); if (!s.startsWith(DATA_ROOT)) return null; return s.slice(DATA_ROOT.length).replace(/^[/\\]/, '').replace(/\\/g, '/'); };
 const mirrorable = (rel) => rel && rel.startsWith('sites/') && !rel.includes('/releases/');
 function mirrorWrite(p) {
   if (store.mode !== 'mongodb') return; const rel = relOf(p); if (!mirrorable(rel)) return;
@@ -254,8 +256,9 @@ function auditLog(name, entry) {
   const m = await initStore();                       // connect Mongo if MONGODB_URI is set
   if (m.mode === 'mongodb') {
     if (m.migrated) console.log(`MongoDB connected (db: ${m.db}) — migrated ${m.migrated} files from disk on first run.`);
-    else { const n = await hydrateToFs(); console.log(`MongoDB connected (db: ${m.db}) — hydrated ${n} files from the database.`); }
+    else { const n = await hydrateToFs(DATA_ROOT); console.log(`MongoDB connected (db: ${m.db}) — hydrated ${n} files${IS_SERVERLESS ? ' to /tmp' : ''}.`); }
   }
+  await reloadConfig();
   for (const d of readdirSync(SITES_DIR, { withFileTypes: true })) if (d.isDirectory()) loadSite(d.name);
 }
 
@@ -815,7 +818,7 @@ app.post('/api/admin/config', requireOwner, async (req, res) => {
     catch (e) { return res.status(400).json({ error: 'Vercel: ' + e.message }); }
   }
   if (req.body?.clearVercel) { patch.vercelToken = ''; patch.vercelAccount = ''; }
-  setConfig(patch);
+  try { await setConfig(patch); } catch (e) { return res.status(500).json({ error: e.message }); }
   res.json({ ok: true, provider: aiCreds().provider, vercelAccount: getConfig().vercelAccount || null });
 });
 
@@ -837,8 +840,11 @@ app.post('/api/admin/export', requireOwner, (req, res) => {
 });
 
 const PORT = process.env.PORT || 4321;
-app.listen(PORT, () => {
-  console.log(`AI CMS (multi-site · multi-page) on http://localhost:${PORT}/`);
-  console.log(`  agency console : http://localhost:${PORT}/admin/?key=${ADMIN_KEY}`);
-  console.log(`Sites: ${Object.keys(sites).join(', ') || '(none)'} | Planner: ${plannerMode()}`);
-});
+export default app;
+if (!IS_SERVERLESS) {
+  app.listen(PORT, () => {
+    console.log(`AI CMS (multi-site · multi-page) on http://localhost:${PORT}/`);
+    console.log(`  agency console : http://localhost:${PORT}/admin/?key=${ADMIN_KEY}`);
+    console.log(`Sites: ${Object.keys(sites).join(', ') || '(none)'} | Planner: ${plannerMode()}`);
+  });
+}
