@@ -177,6 +177,16 @@ function loadSite(name) {
   return sites[name];
 }
 
+function deleteSite(name) {
+  const n = String(name).replace(/[^a-z0-9_-]/gi, '');
+  if (!sites[n]) return false;
+  const dir = siteDir(n);
+  if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
+  if (store.mode === 'mongodb') store.del(`sites/${n}`).catch((e) => console.error('[delete]', n, e.message));
+  delete sites[n];
+  return true;
+}
+
 /* ───── the page the editor is working against (draft if staged) ───── */
 const pageState = (s, slug) => s.draft[slug] || s.pages[slug];
 const hasDraft = (s) => Object.keys(s.draft).length > 0;
@@ -837,6 +847,14 @@ app.post('/api/admin/export', requireOwner, (req, res) => {
   if (!sites[name]) return res.status(404).json({ error: 'Unknown site.' });
   try { const out = join(ROOT, 'dist', name); const r = deployer.exportTo(siteDir(name), out); res.json({ ok: true, dir: out, files: r.files }); }
   catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.post('/api/admin/delete-site', requireOwner, async (req, res) => {
+  const name = String(req.body?.site || '').replace(/[^a-z0-9_-]/gi, '');
+  if (!name) return res.status(400).json({ error: 'Site name required.' });
+  if (!sites[name]) return res.status(404).json({ error: 'Unknown site.' });
+  if (!deleteSite(name)) return res.status(404).json({ error: 'Unknown site.' });
+  res.json({ ok: true, deleted: name });
 });
 
 const PORT = process.env.PORT || 4321;

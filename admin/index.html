@@ -31,6 +31,7 @@
   .site .hd{display:flex;align-items:center;gap:11px;margin-bottom:3px} .site h3{font-size:18px;margin:0;letter-spacing:-.02em}
   .pill{font-size:10.5px;padding:3px 9px;border-radius:999px;text-transform:uppercase;letter-spacing:.05em} .pill.off{background:rgba(39,201,63,.14);color:#9fe6ab} .pill.dft{background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink-3)}
   .meta{font-size:12.5px;color:var(--ink-3);margin:0 0 15px} .acts{display:flex;flex-wrap:wrap;gap:9px}
+  .danger{color:#ffb4b4}.danger:hover{color:#ffd0d0;box-shadow:inset 0 0 0 1px rgba(255,100,100,.35)}
   .handoff{margin-top:15px;background:#0e0e12;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);padding:15px 17px}
   .handoff .ht{font-size:13px;font-weight:600;margin-bottom:3px} .handoff p{font-size:12.5px;color:var(--ink-3);margin:0 0 11px;line-height:1.5}
   .handoff .lk{display:none} .handoff .lk.show{display:block} .handoff .lkrow{display:flex;gap:8px;margin-top:9px} .handoff input{flex:1;background:#000;border:0;box-shadow:inset 0 0 0 1px var(--line);border-radius:8px;color:#9bc1ff;padding:9px 11px;font-family:"Geist Mono",monospace;font-size:12px}
@@ -125,6 +126,7 @@ async function load(){
         <a class="ghost" href="/live/${encodeURIComponent(s.name)}" target="_blank">🌐 View live site</a>
         <a class="ghost" href="/editor/?site=${encodeURIComponent(s.name)}&key=${encodeURIComponent(keyEl.value)}" target="_blank">✎ Open editor</a>
         <button class="ghost" onclick="exportSite('${esc(s.name)}')">⤓ Export static</button>
+        <button class="ghost danger" onclick="deleteSite('${esc(s.name)}')">🗑 Delete site</button>
       </div>
       <div class="handoff">
         <div class="ht">🔑 Client access${s.handedOff?` · <span style="color:#9be8ab">● set${s.authMode==='password'?' (password)':''}</span>`:''}</div>
@@ -174,6 +176,13 @@ async function handoff(name){
 async function exportSite(name){
   const r=await (await fetch('/api/admin/export',{method:'POST',headers:{'Content-Type':'application/json','x-edit-key':keyEl.value},body:JSON.stringify({site:name})})).json();
   alert(r.error?('Error: '+r.error):('Exported to:\n'+r.dir+'\n\n'+r.files.join(', ')+'\n\nReady to deploy (e.g. vercel deploy).'));
+}
+async function deleteSite(name){
+  if(!confirm(`Delete "${name}" permanently?\n\nAll pages, versions, client access, and drafts will be removed.`))return;
+  if(!confirm(`Last chance — delete "${name}"? This cannot be undone.`))return;
+  const r=await (await fetch('/api/admin/delete-site',{method:'POST',headers:{'Content-Type':'application/json','x-edit-key':keyEl.value},body:JSON.stringify({site:name})})).json();
+  if(r.error){alert(r.error);return;}
+  load();
 }
 function copy(btn){const i=btn.parentElement.querySelector('input');i.select();document.execCommand('copy');btn.textContent='Copied!';setTimeout(()=>btn.textContent='Copy',1200);}
 async function loadAi(){
