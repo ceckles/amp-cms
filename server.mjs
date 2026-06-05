@@ -62,6 +62,7 @@ const siteDir = (name) => join(SITES_DIR, name.replace(/[^a-z0-9_-]/gi, ''));
 const pageDir = (name, slug) => join(siteDir(name), 'pages', String(slug).replace(/[^a-z0-9_-]/gi, ''));
 const versionsDir = (name) => join(siteDir(name), 'versions');
 function withBase(html) { return html.replace('<head>', '<head><base href="/">'); }
+function forLivePreview(html, siteName) { return html.replace('<base href="/">', `<base href="/live/${siteName}/">`); }
 
 /* ───── load / migrate ───── */
 function readPage(name, slug) {
@@ -125,6 +126,7 @@ function siteFiles(name) {
   const files = s.order.map((slug) => ({ file: fileFor(s, slug), data: publishedPageHtml(name, slug) }));
   files.push({ file: 'sitemap.xml', data: sitemapXml(name) });
   files.push({ file: 'robots.txt', data: robotsTxt(name) });
+  files.push({ file: 'vercel.json', data: JSON.stringify({ cleanUrls: true }, null, 2) });
   const up = join(siteDir(name), 'uploads');
   if (existsSync(up)) for (const f of readdirSync(up)) files.push({ file: `u/${name}/${f}`, data: readFileSync(join(up, f)).toString('base64'), encoding: 'base64' });
   return files;
@@ -450,16 +452,24 @@ function injectEditor(html, schema) {
 app.get('/', (_req, res) => res.redirect('/editor/'));
 
 // LIVE site (static release). Home + each page.
-app.get('/live/:name', (req, res) => {
-  if (!sites[req.params.name]) return res.status(404).send('Unknown site');
-  const html = deployer.liveHtml(siteDir(req.params.name), 'index.html');
-  res.type('html').send(html || 'Not published yet');
+app.get('/live/:name', async (req, res) => {
+  const name = String(req.params.name).replace(/[^a-z0-9_-]/gi, '');
+  const s = await ensureSite(name);
+  if (!s) return res.status(404).send('Unknown site');
+  let html = deployer.liveHtml(siteDir(name), 'index.html');
+  if (!html && s.head >= 0) { buildRelease(name, s.head); html = deployer.liveHtml(siteDir(name), 'index.html'); }
+  if (!html) return res.status(404).send('Not published yet');
+  res.type('html').send(forLivePreview(html, name));
 });
-app.get('/live/:name/:slug', (req, res) => {
-  if (!sites[req.params.name]) return res.status(404).send('Unknown site');
-  const html = deployer.liveHtml(siteDir(req.params.name), `${req.params.slug.replace(/[^a-z0-9_-]/gi, '')}.html`);
+app.get('/live/:name/:slug', async (req, res) => {
+  const name = String(req.params.name).replace(/[^a-z0-9_-]/gi, '');
+  const slug = String(req.params.slug).replace(/[^a-z0-9_-]/gi, '');
+  const s = await ensureSite(name);
+  if (!s) return res.status(404).send('Unknown site');
+  let html = deployer.liveHtml(siteDir(name), `${slug}.html`);
+  if (!html && s.pages[slug] && s.head >= 0) { buildRelease(name, s.head); html = deployer.liveHtml(siteDir(name), `${slug}.html`); }
   if (!html) return res.status(404).send('No such page');
-  res.type('html').send(html);
+  res.type('html').send(forLivePreview(html, name));
 });
 
 // Editable preview of a page.
@@ -731,7 +741,7 @@ app.post('/api/rollback', authWrite, (req, res) => {
 });
 
 /* ───── PAGE MANAGEMENT (WordPress-style) — auto-versioned + deployed ───── */
-app.post('/api/pages/add', authWrite, (req, res) => {
+app.post('/api/pages/add', authWrite, async (req, res) => {
   const s = need(req, res); if (!s) return;
   const title = String(req.body?.title || 'New Page').slice(0, 60);
   let slug = String(req.body?.slug || title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || `page-${s.order.length}`;
@@ -759,6 +769,7 @@ app.post('/api/pages/add', authWrite, (req, res) => {
   writePage(get(req), slug, s.pages[slug]);
   writeCfg(get(req));
   saveVersion(get(req), `added page "${title}"`);
+  if (store.mode === 'mongodb') await syncSiteToStore(get(req), DATA_ROOT);
   res.json({ ok: true, slug, liveUrl: `/live/${get(req)}/${slug}` });
 });
 
