@@ -316,6 +316,9 @@ app.use((req, res, next) => {
   next();
 });
 app.use('/assets', express.static(join(ROOT, 'site/assets')));
+app.use('/legacy/editor', express.static(join(ROOT, 'editor')));
+app.use('/legacy/admin', express.static(join(ROOT, 'admin')));
+// Legacy paths kept during TanStack migration (new UI at /admin on port 3000).
 app.use('/editor', express.static(join(ROOT, 'editor')));
 app.use('/admin', express.static(join(ROOT, 'admin')));
 

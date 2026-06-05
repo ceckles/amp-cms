@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #0a0a0c;
+  color: #e8e8ec;
+  font-family: system-ui, -apple-system, sans-serif;
+}

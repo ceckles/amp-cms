@@ -13,6 +13,12 @@ sites/**/audit.log
 sites/**/releases/
 sites/**/uploads/
 dist/
+.nitro
+.tanstack
+.output
+.vinxi
+routeTree.gen.ts
+src/routeTree.gen.ts
 rocket-src/
 content.snapshots/
 .claude/
